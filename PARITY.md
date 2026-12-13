@@ -2,6 +2,8 @@
 
 Audit date: 2026-07-05.
 
+[Coarse Hawkes regression](docs/coarse.md) is a discrete-time extension with fixed, shared and edge-specific retention. See `tests/test_hawkes_coarse.py`.
+
 The current package is a standalone pure-Python/NumPy/SciPy/Numba library. It
 keeps a broad production API for Hawkes processes, GLM helpers, solvers,
 proximal operators, preprocessing, survival analysis, robust models, metrics,
