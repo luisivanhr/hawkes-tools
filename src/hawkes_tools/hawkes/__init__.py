@@ -2,6 +2,7 @@
 
 from hawkes_tools.base import TimeFunction
 
+from .coarse import HawkesCoarse, session_events
 from .inference import (
     HawkesADM4,
     HawkesBasisKernels,
@@ -69,6 +70,8 @@ __all__ = [
     "HawkesCumulantMatching",
     "HawkesCumulantMatchingPyT",
     "HawkesCumulantMatchingTf",
+    "HawkesCoarse",
+    "session_events",
     "RKHSHawkes",
 ]
 

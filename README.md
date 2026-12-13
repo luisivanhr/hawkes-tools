@@ -147,6 +147,8 @@ a supported cumulant backend; use the PyTorch-backed cumulant classes. See
 [PARITY.md](PARITY.md) for the more detailed test-backed status and documented
 exclusions.
 
+See [coarse Hawkes regression](docs/coarse.md) for binned counts, session flags and one-step forecasts.
+
 ## Examples
 
 The scripts in `examples/` prepend the local `src/` directory to `sys.path`, so

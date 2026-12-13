@@ -30,6 +30,8 @@ from hawkes_tools.hawkes import (
 )
 ```
 
+[HawkesCoarse and session_events](coarse.md) support finite-history Poisson regression on counts or multi-session flags.
+
 Core coverage includes kernels, simulation, parametric learners,
 non-parametric learners including the TimeFunction-backed univariate RKHS
 inversion estimator with basis recovery and plotting, cumulant matching,
