@@ -106,9 +106,11 @@ there is an explicit packaging decision to ship a roughly 96 MB wheel payload.
 
 ## Validation Baseline
 
-Before publication or behavior-changing commits, run:
+Before publication or behavior-changing commits, install the dev extra
+and run the [validation checks](validation.md).
 
 ```powershell
+python -m pytest
 python -m unittest discover -s tests
 python tests\hawkes_equivalence\report_equivalence.py
 ```

@@ -179,19 +179,19 @@ support are skipped instead of scanned.
 
 ## Development
 
-Use the requested environment:
+From the repository root, install the development dependencies and run the
+full suite, including the [coarse model](docs/coarse.md) and [GMM](docs/gmm.md).
 
 ```powershell
-& "C:\Users\luisi\Documents\Programming\Python\.misc314\Scripts\python.exe" -m unittest discover -s tests
+python -m pip install -e ".[dev]"
+python -m pytest
 ```
 
-The current stabilization baseline is:
+See the [validation guide](docs/validation.md) for test counts and commands
+to run each suite separately.
 
-- `unittest discover -s tests`: 277 tests run, OK, with no skips.
-- Equivalence ledger tests: 171 source-backed Hawkes cases from the frozen
-  manifest; current classification is 171 pass, 0 unresolved equivalence gaps,
-  and 0 optional backend cases.
-- Equivalence status: 171 pass, 0 xfail, 0 optional skips.
+- The equivalence ledger covers 171 source-backed Hawkes cases from the
+  frozen manifest. All 171 pass, with no unresolved gaps or optional skips.
 - The ledger report script prints the counts by `pass`,
   `xfail_equivalence_gap`, and `skip_optional_backend`.
 - Full gallery notebook execution: 26 recorded examples, OK.
@@ -206,9 +206,3 @@ The current stabilization baseline is:
   training payload managed through the release-backed external cache.
 - Public export check: every name listed in `hawkes_tools.hawkes.__all__` imports
   from the local source tree.
-
-Install editable dependencies when needed:
-
-```powershell
-& "C:\Users\luisi\Documents\Programming\Python\.misc314\Scripts\python.exe" -m pip install -e ".[dev]"
-```

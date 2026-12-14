@@ -5831,7 +5831,11 @@ class HawkesCumulantMatching(_LearnerBase):
         return float(norm_k / max(norm_k + norm_c, 1e-15))
 
     def starting_point(self, random=False):
-        sqrt_c = scipy.linalg.sqrtm(self.covariance)
+        # Sample cumulants are symmetric but can be singular or indefinite.
+        # Use the real square root of their positive semidefinite projection
+        # for initialization only. The objective still uses the raw covariance.
+        values, vectors = scipy.linalg.eigh(self.covariance)
+        sqrt_c = (vectors * np.sqrt(np.maximum(values, 0.0))) @ vectors.T
         sqrt_l = np.sqrt(np.maximum(self.mean_intensity, 1e-12))
         if random:
             q, _ = scipy.linalg.qr(np.random.rand(self.n_nodes, self.n_nodes))

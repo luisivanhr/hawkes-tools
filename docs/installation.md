@@ -22,7 +22,14 @@ From the repository root:
 python -m pip install -e .
 ```
 
-For development dependencies:
+For the [GMM estimators and simulators](gmm.md), install the optional
+dependencies pandas and threadpoolctl through the `gmm` extra.
+
+```powershell
+python -m pip install -e ".[gmm]"
+```
+
+The development extra includes the GMM dependencies and pytest.
 
 ```powershell
 python -m pip install -e ".[dev]"

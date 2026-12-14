@@ -118,8 +118,57 @@ def test_three_asset_fit_and_frozen_score(volatility):
     assert fit.score(data) == pytest.approx(-fit.objective_)
     assert fit.residuals_ @ fit.weight_matrix_ @ fit.residuals_ == pytest.approx(fit.objective_)
     assert len(fit.stages_) == 3
+    assert not fit.converged_
+    assert any("did not converge" in issue for issue in fit.fit_issues_)
     with pytest.raises(ValueError, match="order"):
         fit.score(data.iloc[:, ::-1])
+
+
+def test_population_targets_recover_three_asset_parameters(monkeypatch):
+    # Control for sampling error in the tutorial. Keep the ordinary start
+    # and HAC scores and substitute only the exact target vector.
+    from hawkes_tools.gmm import estimator
+
+    truth = dict(decay=np.array([25., 25., 45.]), background=np.full(3, 4.),
+                 excitation=np.array([[8., 1., 2.], [6., 8., 2.], [1., 4., 8.]]),
+                 sigma=np.array([.085, .10, .09]), drift=np.zeros(3), correlation=np.eye(3),
+                 kappa=8., xi=2., leverage=np.array([-.25, -.4, -.2]))
+    rates, p = np.array([34., 31., 30.]), np.array([.85, .8, .75])
+    x, _ = simulate_panel(**truth, mark_rates=rates, prob_negative=p, seed=17,
+                          n_steps=60_000, dt=1/52)
+    menu = MomentSet(squares=(1, 2, 5, (2, 8)), return_square=(1, 2, 5))
+
+    def population(data, registry, period):
+        rows, scores = empirical(data, registry, period)
+        target = evaluator(registry, rates, p, 1/52, "exact")(truth)
+        return np.broadcast_to(target, rows.shape), scores
+
+    monkeypatch.setattr(estimator, "empirical", population)
+    fit = HawkesGMM(menu, volatility="stochastic", dt=1/52, threshold=.04,
+                    marks=(rates, p), shared={"decay": [0, 0, 1], "background": True,
+                                             "self_excitation": True}).fit(x[:50_000])
+    assert fit.converged_ and fit.rank_ == len(fit.free_parameters_) == 24
+    assert not fit.fit_issues_
+    for key, value in truth.items():
+        np.testing.assert_allclose(fit.parameters_[key], value, rtol=1e-4, atol=1e-6)
+
+
+def test_missing_covariance_and_leverage_conditions_are_diagnosed():
+    x = np.random.default_rng(12).normal(0, .01, size=(250, 2))
+    menu = MomentSet.preset("daily").without("covariance[0,1]")
+    fit = HawkesGMM(menu, target="variation", volatility="stochastic",
+                    max_nfev=2, marks=(RATES[:2], NEG[:2])).fit(x)
+    assert any("correlations" in issue for issue in fit.fit_issues_)
+    assert any("return_square" in issue for issue in fit.fit_issues_)
+    assert any("rank" in issue for issue in fit.fit_issues_)
+    fit.set_params(moments=MomentSet.preset("daily_sv")).fit(x)
+    assert not any("correlations" in issue or "return_square" in issue for issue in fit.fit_issues_)
+
+
+@pytest.mark.parametrize("invalid", [[1, 2, np.nan], [[0], [0], [1]], {1, 2, 3}, 1])
+def test_group_labels_are_ordered_and_nonmissing(invalid):
+    with pytest.raises(ValueError, match="group labels"):
+        ParameterMap({"sigma": invalid}, False, 1/252, np.ones(3), np.zeros(3), np.eye(3), 10)
 
 
 def test_calibration_and_simulation():
@@ -133,9 +182,13 @@ def test_calibration_and_simulation():
 
 
 def test_invalid_choices_are_actionable():
-    for windows in [(1, (1, 1)), (0,), ((2, 1),), (True,)]:
+    for windows in [(1, (1, 1)), (0,), ((2, 1),), (True,), None, 1, {1, 2}]:
         with pytest.raises(ValueError):
             MomentSet(squares=windows)
+    with pytest.raises(ValueError, match="pair"):
+        MomentSet(pairs=(0, 1))
+    with pytest.raises(ValueError, match="exclude"):
+        MomentSet(exclude="mean[0]")
     with pytest.raises(ValueError, match="exclusions"):
         MomentSet().without("typo").names()
     with pytest.raises(ValueError, match="Pair"):
@@ -143,9 +196,14 @@ def test_invalid_choices_are_actionable():
     data = np.random.default_rng(8).normal(0, .01, size=(200, 3))
     for args in [dict(shared=("typo",)), dict(volatility="wrong"), dict(target="variation"),
                  dict(weights={"typo": 1}), dict(moments=MomentSet(squares=())),
+                 dict(weights={"fourth": [1.]}), dict(weights=[1.]), dict(bandwidth=True),
                  dict(shared={"background": [0, 1]}), dict(weighting="invalid")]:
         with pytest.raises(ValueError):
             HawkesGMM(**args, marks=(RATES, NEG)).fit(data)
+    with pytest.raises(ValueError, match="fourth central moment"):
+        HawkesGMM().fit(np.full((55, 2), .03))
+    with pytest.raises(ValueError, match="variation"):
+        HawkesGMM(marks=(RATES, NEG)).fit(np.full((55, 3), .01))
     with pytest.raises(ValueError, match="synchronized"):
         HawkesGMM().fit(data * np.nan)
     with pytest.raises(ValueError, match="subcritical"):

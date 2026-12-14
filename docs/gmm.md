@@ -25,7 +25,9 @@ fit = HawkesGMM(
     shared={"decay": ["a", "a", "b"], "background": True, "self_excitation": True},
 ).fit(returns[:50000])
 
-print(fit.converged_, fit.rank_, len(fit.free_parameters_), fit.near_bounds_)
+print(fit.converged_, fit.rank_, len(fit.free_parameters_))
+for issue in fit.fit_issues_:
+    print(issue)
 print(fit.moment_table())
 print(fit.adjacency_)  # receiving rows, triggering columns
 print(-fit.score(returns[50000:]))  # smaller is better for this fixed specification
@@ -81,7 +83,9 @@ model = HawkesGMM(reduced, weights={"fourth": .5, "mean[0]": 2.})
   (1,1), (1,2), (2,1) respectively. An integer gives a unit-width lag.
   A pair (w,k) sums each powered sequence over w bins and separates the
   starts by k bins. Require k ≥ w ≥ 1. Setting a family to `()` omits it.
-  Select individual exclusions after calling `names()`.
+  Use ordered sequences such as `squares=(5,)` for a single lag,
+  `squares=((2, 5),)` for a single window and `pairs=((0, 1),)` for a
+  single direction. Select individual exclusions after calling `names()`.
 - Raw powers enter lagged covariances. The third and fourth marginal
   moments are centered. A sample of T rows contributes
   T − max(k+w−1) common rows. For disjoint windows, exact theory sums
@@ -110,9 +114,10 @@ correlated Brownian increments and independent signed exponential marks.
 
 The poolable families are `decay`, `background`, `drift`, `sigma`,
 `self_excitation`, `cross_excitation` and, with stochastic volatility,
-`leverage`. Give one label per asset except for cross-excitation, which
-takes n(n−1) labels in row-major order excluding the diagonal. Equality
-of excitation jumps need not imply equality of masses if decays differ.
+`leverage`. Give one nonmissing, hashable label per asset in column order.
+For cross-excitation, give n(n−1) labels in row-major order excluding the
+diagonal. Equal excitation jumps can have different integrated masses
+when their decays differ.
 
 With `volatility="stochastic"`, all assets load on the same mean-one
 factor satisfying dU = κ(1−U)dt + ξ√U dB. The variance of asset i is
@@ -142,13 +147,23 @@ marked branching conditional on a finite burn and Euler substeps for U.
    A fit can return a nonconverged candidate. The objective is the quadratic
    form of `residuals_` with `weight_matrix_`. The residual table uses raw units.
 
+Read `fit_issues_` before interpreting parameters. The tuple reports a
+failed final stage, a deficient numerical rank, or coordinates within 1e−4
+of a bound. For example, a fitted `variance_cv` close to 1 means the CIR
+constraint ξ² ≤ 2κ is nearly binding. The tuple also flags two structural
+problems with custom menus. Include every contemporaneous covariance to
+estimate all Brownian correlations. For stochastic `target="variation"`,
+include a `return_square` condition with an earlier return in each free
+leverage group. Squared variation alone carries no leverage information.
+
 The solver requires at least as many conditions as free coordinates.
-This count cannot establish identification. Weak jumps, collinear lags,
-short samples and a near-constant variance factor can make individual
-parameters difficult to recover. The degree-four latent basis and numerical
-Jacobian grow quickly, so begin with a small panel. Select moments and
-settings inside training. Score a later segment with the same columns,
-the same units and fixed training weights. Different menus change the loss.
+Neither this count nor an empty `fit_issues_` establishes identification.
+Weak jumps, collinear lags, short samples and a near-constant variance
+factor can make individual parameters difficult to recover. The degree-four
+latent basis and numerical Jacobian grow quickly, so begin with a small
+panel. Select moments and settings inside training. Score a later segment
+with the same columns, the same units and fixed training weights. Different
+menus change the loss.
 
 ## Earlier estimators
 

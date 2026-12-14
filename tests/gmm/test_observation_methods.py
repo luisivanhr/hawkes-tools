@@ -49,6 +49,18 @@ def test_interval_sample_uses_sum_of_squares():
         observation_rows(x,[(2,1)])
 
 
+@pytest.mark.parametrize("dtype", [bool, complex])
+def test_pair_inputs_must_be_real_prices_and_returns(dtype):
+    frame = pd.DataFrame(np.ones((30, 2), dtype=dtype), columns=["first", "second"],
+                         index=pd.bdate_range("2020-01-01", periods=30))
+    pair = dict(asset_1="first", asset_2="second")
+    with pytest.raises(ValueError, match="real numbers"):
+        two_asset.fit_close_returns(frame, **pair)
+    with pytest.raises(ValueError, match="real numbers"):
+        two_asset.fit_open_close(frame, frame, **pair, alignment="synchronous",
+                                 conditions=((1, 1),))
+
+
 def test_two_public_observation_fits():
     rng = np.random.default_rng(625)
     increments = rng.standard_t(6,size=(1100,2))*.012

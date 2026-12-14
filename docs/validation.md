@@ -4,24 +4,23 @@ Run validation from the repository root.
 
 ## Unit Tests
 
-Using the maintainer workstation interpreter:
+Install the development dependencies and run the combined suite from the
+repository root. Pytest discovers the unittest cases and the GMM tests.
 
 ```powershell
-& "C:\Users\luisi\Documents\Programming\Python\.misc314\Scripts\python.exe" -m unittest discover -s tests
+python -m pip install -e ".[dev]"
+python -m pytest
 ```
 
-Expected current baseline:
+The 14 December 2026 baseline with Python 3.14, pytest 9.1.1 and PyTorch
+is 364 passing tests. The two subsets below make up that total. Pytest
+reports subtests separately. Four optional backend tests skip without
+PyTorch. To include them, install `python -m pip install -e ".[dev,torch]"`.
 
-```text
-Ran 277 tests
-OK
-```
-
-For a normal development environment:
-
-```powershell
-python -m unittest discover -s tests
-```
+| Scope | Command | Tests |
+| --- | --- | ---: |
+| Core, including the coarse model | `python -m unittest discover -s tests` | 285 |
+| Jump-diffusion GMM | `python -m pytest tests/gmm` | 79 |
 
 The suite includes regression checks for signed sum-exponential simulation
 envelopes, overlapping zero-lag SCCS exposures, replication-invariant SCCS
@@ -83,7 +82,10 @@ routine validation.
 
 Install the dev extra and run `python -m pytest tests/gmm`. The panel
 tests include a disconnected third asset, permutations, mixed lag direction,
-the constant limit and scoring with frozen weights. The original pair
+the constant limit, scoring with frozen weights and a population recovery
+check. That check replaces the empirical target with exact moments while
+keeping the starts and weights from the simulated training sample. It tests
+the solver independently of finite-sample recovery. The original pair
 regressions use fixed numerical fixtures and generated observations.
 
 ## Import Checks

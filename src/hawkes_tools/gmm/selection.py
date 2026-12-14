@@ -1,5 +1,6 @@
 """A single ordered registry drives sample moments, model moments and weights."""
 
+from collections.abc import Mapping, Set
 from dataclasses import dataclass, replace
 from itertools import combinations, product
 
@@ -13,6 +14,16 @@ _STRICT = ((1, 2), (2, 5), (4, 10), (5, 20), (5, 35), (5, 50))
 
 def _integer(x):
     return isinstance(x, (int, np.integer)) and not isinstance(x, bool)
+
+
+def _ordered(values, name):
+    message = f"Supply an ordered sequence for {name}"
+    if isinstance(values, (str, Mapping, Set)):
+        raise ValueError(message)
+    try:
+        return tuple(values)
+    except TypeError as exc:
+        raise ValueError(message) from exc
 
 
 @dataclass(frozen=True)
@@ -66,10 +77,10 @@ class MomentSet:
         return menus[name]
 
     def __post_init__(self):
-        if isinstance(self.contemporaneous, str):
-            raise ValueError("Supply a sequence of contemporaneous families")
         for attr in ("contemporaneous", "exclude"):
-            items = tuple(getattr(self, attr))
+            items = _ordered(getattr(self, attr), attr)
+            if not all(isinstance(item, str) for item in items):
+                raise ValueError(f"Supply moment names for {attr}")
             if len(set(items)) != len(items):
                 raise ValueError(f"Duplicate entries in {attr}")
             object.__setattr__(self, attr, items)
@@ -78,7 +89,7 @@ class MomentSet:
                 raise ValueError(f"Unknown contemporaneous family {family!r}")
         for family in _LAGGED:
             entries = []
-            for item in getattr(self, family):
+            for item in _ordered(getattr(self, family), family):
                 if _integer(item):
                     item = (1, item)
                 if (not isinstance(item, (tuple, list)) or len(item) != 2
@@ -89,9 +100,10 @@ class MomentSet:
                 raise ValueError(f"Duplicate windows in {family}")
             object.__setattr__(self, family, tuple(entries))
         if self.pairs is not None:
-            entries = tuple(tuple(pair) for pair in self.pairs)
-            if (not entries or len(set(entries)) != len(entries)
-                    or any(len(p) != 2 or not all(map(_integer, p)) or min(p) < 0 for p in entries)):
+            entries = tuple(_ordered(pair, "each pair") for pair in _ordered(self.pairs, "pairs"))
+            if (not entries
+                    or any(len(p) != 2 or not all(map(_integer, p)) or min(p) < 0 for p in entries)
+                    or len(set(entries)) != len(entries)):
                 raise ValueError("Supply distinct zero-based (earlier, later) pairs")
             object.__setattr__(self, "pairs", entries)
 

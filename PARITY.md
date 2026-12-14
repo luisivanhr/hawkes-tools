@@ -40,8 +40,9 @@ does not enforce wall-clock thresholds:
 First calls into JIT-backed helpers include compile latency, so benchmark
 output separates cold, warm, and direct reference timings. Numba may write
 `.nbc` / `.nbi` cache files near `__pycache__`; cache path or permission issues
-should be fixed directly rather than by changing numerical assertions. The
-general unittest baseline is 277 tests OK with no skips. Equivalence status
+should be fixed directly rather than by changing numerical assertions. See the
+[validation guide](docs/validation.md) for the current test counts and
+run `python -m pytest` with the dev extra for the combined suite. Equivalence status
 remains 171 pass, 0 xfail, and 0 optional skips.
 
 [Jump-diffusion GMM](docs/gmm.md) adds optional panel estimation and staged

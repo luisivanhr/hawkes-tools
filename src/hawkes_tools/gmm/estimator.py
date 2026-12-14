@@ -1,5 +1,7 @@
 """Configurable GMM for synchronously observed marked Hawkes jump-diffusions."""
 
+from collections.abc import Mapping
+
 import numpy as np
 import pandas as pd
 from scipy.optimize import least_squares
@@ -38,7 +40,10 @@ def _calibrate(x, threshold, dt, marks, excess):
         size = np.abs(x) - (threshold if excess else 0.)
         rates = tail.sum(axis=0) / (tail * size).sum(axis=0)
         y = x - x.mean(axis=0)
-        probabilities = (1 - 4 * (y**3).mean(axis=0) / (rates * (y**4).mean(axis=0))) / 2
+        fourth = (y**4).mean(axis=0)
+        if np.any(np.ptp(x, axis=0) == 0) or np.any(fourth <= 0):
+            raise ValueError("Each asset needs a positive fourth central moment")
+        probabilities = (1 - 4 * (y**3).mean(axis=0) / (rates * fourth)) / 2
     else:
         rates, probabilities = (np.asarray(v, float).copy() for v in marks)
     if (rates.shape != (n,) or probabilities.shape != (n,)
@@ -46,7 +51,7 @@ def _calibrate(x, threshold, dt, marks, excess):
             or np.any((probabilities < 0) | (probabilities > 1))):
         raise ValueError("Check mark calibration. Supply positive rates and sign probabilities in [0, 1]")
     clean = x[(np.abs(x) <= threshold).all(axis=1)]
-    if len(clean) < 2 or np.any(clean.std(axis=0) <= 0):
+    if len(clean) < 2 or np.any(np.ptp(clean, axis=0) == 0) or np.any(clean.std(axis=0) <= 0):
         raise ValueError("Need variation on jointly truncated rows. Check units and threshold")
     return (rates, probabilities, clean.std(axis=0)/np.sqrt(dt),
             clean.mean(axis=0)/dt, np.corrcoef(clean.T))
@@ -108,12 +113,18 @@ class HawkesGMM(BaseEstimator):
     def _weighting(self, registry, scores):
         if self.weighting not in ("hac", "identity", "diagonal"):
             raise ValueError("weighting must be 'hac', 'identity' or 'diagonal'")
+        if self.bandwidth is not None and (not _integer(self.bandwidth) or self.bandwidth < 0):
+            raise ValueError("bandwidth must be a nonnegative integer")
         covariance = hac_covariance(scores, self.bandwidth)
         scales, whitening, diagnostics = _weights(covariance, self.eigen_floor)
         multipliers = self.weights if self.weights is not None else {}
+        if not isinstance(multipliers, Mapping):
+            raise ValueError("weights must map moment or family names to positive scalars")
         keys = {attr for m in registry for attr in (m.family, m.name)}
         if set(multipliers) - keys:
             raise ValueError(f"Unknown weight names {set(multipliers) - keys}")
+        if any(np.ndim(v) != 0 for v in multipliers.values()):
+            raise ValueError("Use one positive scalar per weight")
         factors = np.array([multipliers.get(m.name, multipliers.get(m.family, 1.))
                             for m in registry], float)
         if not np.isfinite(factors).all() or np.any(factors <= 0):
@@ -124,7 +135,11 @@ class HawkesGMM(BaseEstimator):
         return diagonal, final, diagnostics
 
     def fit(self, returns):
-        """Calibrate marks and diffusion, fit jumps, then optimize all free groups."""
+        """Calibrate marks and diffusion, fit jumps, then optimize all free groups.
+
+        Inspect fit_issues_ for termination, local rank and boundary diagnostics.
+        A successful optimizer exit alone cannot establish identification.
+        """
         x, labels = _data(returns)
         if not isinstance(self.excess, (bool, np.bool_)):
             raise ValueError("excess must be True or False")
@@ -204,6 +219,24 @@ class HawkesGMM(BaseEstimator):
         self.rank_ = int(np.sum(self.singular_values_ > max(1e-10, 1e-6*self.singular_values_[0])))
         self.near_bounds_ = tuple(name for name, distance in zip(
             mapping.names, np.min(np.abs(mapping.bounds-z), axis=0)) if distance < 1e-4)
+        issues = []
+        if not self.converged_:
+            issues.append(f"Final stage did not converge. {result.message}")
+        if self.rank_ < len(mapping.names):
+            issues.append(f"Weighted Jacobian rank {self.rank_} of {len(mapping.names)}.")
+        if self.near_bounds_:
+            issues.append("Parameters near bounds include " + ", ".join(self.near_bounds_) + ".")
+        # Some omissions make identification impossible regardless of sample
+        # size. A finite-difference Jacobian alone can miss these cases.
+        n = len(labels)
+        if sum(m.family == "covariance" for m in registry) < n*(n-1)//2:
+            issues.append("Include every contemporaneous covariance to identify all correlations.")
+        if self.target == "variation" and self.volatility == "stochastic":
+            sources = {m.i for m in registry if m.family == "return_square"}
+            groups = mapping.indices["leverage"]
+            if set(groups) - {groups[i] for i in sources}:
+                issues.append("Include an earlier return for each leverage group in return_square.")
+        self.fit_issues_ = tuple(issues)
         return self
 
     def moment_table(self):

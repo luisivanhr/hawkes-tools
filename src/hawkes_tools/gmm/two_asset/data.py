@@ -56,7 +56,11 @@ def canonicalize_return_pair(
     if positions[0] == positions[1]:
         raise ValueError("asset_1 and asset_2 must identify different columns")
 
-    values = returns.iloc[:, list(positions)].to_numpy(dtype=float)
+    selected_returns = returns.iloc[:, list(positions)]
+    if any(pd.api.types.is_complex_dtype(dtype) or pd.api.types.is_bool_dtype(dtype)
+           for dtype in selected_returns.dtypes):
+        raise ValueError("selected returns must be real numbers")
+    values = selected_returns.to_numpy(dtype=float)
 
     if not np.isfinite(values).all():
         raise ValueError("selected returns must be finite")

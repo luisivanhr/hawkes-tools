@@ -44,8 +44,9 @@ of positive and negative coefficients, whose net value can rise after an event.
 
 ## Jump-diffusion estimation
 
-[HawkesGMM and MomentSet](gmm.md) fit synchronized return panels. The
-`hawkes_tools.gmm` extra also provides the original `one_sided` and
+[HawkesGMM and MomentSet](gmm.md) fit synchronized return panels. Install
+the `gmm` extra with `python -m pip install -e ".[gmm]"`. The
+`hawkes_tools.gmm` module also provides the original `one_sided` and
 `two_asset` estimators and marked-cluster simulators.
 
 ## Linear Models and GLM Utilities

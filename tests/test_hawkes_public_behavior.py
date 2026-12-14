@@ -342,7 +342,19 @@ class LearnerPublicBehaviorTest(unittest.TestCase):
         self.assertTrue(np.isfinite(learner.objective()))
         self.assertGreaterEqual(learner.approximate_optimal_cs_ratio(), 0.0)
         self.assertLessEqual(learner.approximate_optimal_cs_ratio(), 1.0)
-        self.assertEqual(learner.starting_point().shape, (2, 2))
+        start = learner.starting_point()
+        self.assertEqual(start.shape, (2, 2))
+        self.assertTrue(np.isrealobj(start))
+        self.assertTrue(np.isfinite(start).all())
+        learner._covariance = np.array([[1., 1.], [1., 1.]])
+        start = learner.starting_point()
+        np.testing.assert_allclose(start @ np.diag(learner.mean_intensity) @ start.T,
+                                   learner.covariance, atol=1e-12)
+        learner._covariance = np.array([[1., 2.], [2., 1.]])
+        start = learner.starting_point()
+        np.testing.assert_allclose(start @ np.diag(learner.mean_intensity) @ start.T,
+                                   np.full((2, 2), 1.5), atol=1e-12)
+        self.assertEqual(learner.covariance[0, 1], 2.)
         with self.assertRaisesRegex(ValueError, "kernel norms only"):
             learner.get_kernel_values(0, 0, np.array([0.1, 0.2]))
 

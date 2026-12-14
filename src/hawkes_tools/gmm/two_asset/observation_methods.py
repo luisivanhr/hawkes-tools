@@ -108,10 +108,17 @@ def _selected_prices(panel, asset_1, asset_2):
     if (panel.index.hasnans or not panel.index.normalize().is_unique
             or not panel.index.is_monotonic_increasing):
         raise ValueError("Session dates must be unique, sorted and nonmissing")
-    positions = [panel.columns.get_loc(asset) for asset in (asset_1, asset_2)]
+    try:
+        positions = [panel.columns.get_loc(asset) for asset in (asset_1, asset_2)]
+    except KeyError as error:
+        raise ValueError(f"Missing price column {error.args[0]!r}") from error
     if not all(isinstance(i, (int, np.integer)) for i in positions) or positions[0] == positions[1]:
         raise ValueError("Select two distinct, uniquely identified price columns")
-    result = panel.iloc[:, positions].astype(float)
+    selected = panel.iloc[:, positions]
+    if any(pd.api.types.is_complex_dtype(dtype) or pd.api.types.is_bool_dtype(dtype)
+           for dtype in selected.dtypes):
+        raise ValueError("Selected prices must be real numbers")
+    result = selected.astype(float)
     observed = result.to_numpy()
     if np.isinf(observed).any() or (observed <= 0).any():
         raise ValueError("Quoted index prices must be finite and positive")

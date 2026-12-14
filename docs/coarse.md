@@ -22,16 +22,26 @@ The likelihood is Poisson with identity link. For binary flags this is a
 quasi-likelihood and fitted means can exceed one.
 
 - `decay=0.8` fixes retention, `"shared"` profiles one retention over all
-  receivers, and `"per_edge"` starts from the shared fit and uses multiple
-  local searches with an extra check for inactive edges.
+  receivers, including a search inside the first and last grid intervals
+  when an endpoint is a local minimum. The `"per_edge"` option starts from
+  the shared fit and uses multiple local searches with an extra check for
+  inactive edges.
 - `adjacency_[receiver, source]` is total kernel mass. Transpose for
   source-by-receiver heatmaps. `kernel_` adds a lag axis. `retention_` is
   a matrix even for the shared fit. `half_life_` uses bins, with zero for
   lag one only, infinity for a flat kernel and NaN for unidentified decays.
+- An edge with no source counts at positive-weight lags in the training
+  rows receives zero mass. For `decay=0`, only the first lag counts.
 - `baseline_`, `stationary_intensity_` and `n_observations_` index node and
   session. The reference is the average fitted training mean on eligible
   rows. Relative excess equals forecast divided by reference minus one.
   Stability of a generative branching process is not imposed.
+
+For labeled DataFrames, provide unique nodes and increasing, unique bins.
+Use matching indices and columns for openings and closings, or for counts
+and their anchors and masks. A mask with one value per bin only needs the
+matching index. Predictions on a labeled frame use the training node order.
+Unlabeled arrays are positional.
 
 ## Two sessions per day
 

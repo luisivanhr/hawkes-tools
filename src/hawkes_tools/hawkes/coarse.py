@@ -14,6 +14,22 @@ def _positive_int(value, name):
     return int(value)
 
 
+def _check_labels(data, **aligned):
+    """Check labeled time series without requiring pandas for array users."""
+    if not hasattr(data, "columns") or not hasattr(data, "index"):
+        return None
+    if (not data.index.is_unique or not data.index.is_monotonic_increasing
+            or not data.columns.is_unique):
+        raise ValueError("Use increasing, unique bins and unique node labels")
+    for name, other in aligned.items():
+        index = getattr(other, "index", None)
+        if hasattr(index, "equals") and not data.index.equals(index):
+            raise ValueError(f"{name} must have matching bins in the same order")
+        if hasattr(other, "columns") and not data.columns.equals(other.columns):
+            raise ValueError(f"{name} must have matching nodes in the same order")
+    return tuple(data.columns)
+
+
 def session_events(opens, closes, *, window=252, sigma=2.0):
     """Return (flags, daily_scale) from aligned positive price matrices.
 
@@ -22,6 +38,9 @@ def session_events(opens, closes, *, window=252, sigma=2.0):
     For different trading calendars call per venue before aligning the flags.
     """
     window = _positive_int(window, "window")
+    _check_labels(opens, closes=closes)
+    if np.iscomplexobj(opens) or np.iscomplexobj(closes):
+        raise ValueError("prices must be real")
     o, c = np.asarray(opens, float), np.asarray(closes, float)
     if o.ndim != 2 or c.shape != o.shape or not o.size:
         raise ValueError("opens and closes must match in shape (dates, nodes)")
@@ -44,6 +63,8 @@ def session_events(opens, closes, *, window=252, sigma=2.0):
 
 
 def _design(counts, history, anchors):
+    if np.iscomplexobj(counts):
+        raise ValueError("counts must be real")
     x = np.asarray(counts, float)
     if x.ndim not in (2, 3) or not x.size:
         raise ValueError("counts must have shape (bins, nodes[, sessions])")
@@ -159,6 +180,7 @@ class HawkesCoarse(BaseEstimator):
         Use -1 for a closed session, NaN counts for unknown observations.
         """
         h = _positive_int(self.history, "history")
+        labels = _check_labels(counts, anchors=anchors, mask=mask)
         x, a, past, eligible = _design(counts, h, anchors)
         if mask is not None:
             m = np.asarray(mask)
@@ -209,9 +231,13 @@ class HawkesCoarse(BaseEstimator):
         if isinstance(self.decay, str) and self.decay in ("shared", "per_edge"):
             grid = (0., .25, .5, .7, .8, 2**(-1/5), .95, 1.)
             losses = [profile(q) for q in grid]
-            for i in range(1, len(grid)-1):
-                if losses[i] <= min(losses[i-1], losses[i+1]) and h > 1 and max(losses) > min(losses):
-                    result = minimize_scalar(profile, bounds=(grid[i-1], grid[i+1]),
+            # An endpoint can win the grid even when the optimum lies
+            # strictly inside the first or last interval. Keep the exact
+            # endpoints as candidates alongside the refined minima.
+            for i, loss in enumerate(losses):
+                left, right = max(0, i-1), min(len(grid)-1, i+1)
+                if h > 1 and loss == min(losses[left:right+1]) < max(losses):
+                    result = minimize_scalar(profile, bounds=(grid[left], grid[right]),
                                              method="bounded", options={"xatol": 1e-5})
                     if not result.success:
                         raise RuntimeError(result.message)
@@ -230,19 +256,22 @@ class HawkesCoarse(BaseEstimator):
                                for i, group in enumerate(groups)])
             retention = params[:, parts+n:]
 
+        self.node_labels_ = labels
         self.history_ = h
         self.baseline_ = .05 * params[:, :parts]
         self.adjacency_ = params[:, parts:parts+n]
-        # Without observed source events an arbitrary initial weight can
-        # survive optimization. Choose zero for these unidentified edges.
+        # A zero design column leaves the starting weight unconstrained.
+        # At q=0 only the first lag is exposed, even if older events exist.
+        lag_mass = _kernel(retention, h)[0]
         for i, (history, *_) in enumerate(groups):
-            self.adjacency_[i, ~history.any(axis=(0, 2))] = 0.
+            exposed = np.any(history.any(axis=0) & (lag_mass[i] > 0), axis=1)
+            self.adjacency_[i, ~exposed] = 0.
         self.retention_ = retention
         with np.errstate(divide="ignore"):
             half = np.log(.5) / np.log(retention)
         self.half_life_ = np.where((self.adjacency_ <= 1e-8) | (h == 1), np.nan,
                                    np.where(retention == 1, np.inf, half))
-        self.kernel_ = self.adjacency_[:, :, None] * _kernel(retention, h)[0]
+        self.kernel_ = self.adjacency_[:, :, None] * lag_mass
         mu = self.predict(x, anchors=a)
         self.stationary_intensity_ = np.nanmean(np.where(eligible, mu, np.nan), axis=0)
         self.n_observations_ = eligible.sum(axis=0)
@@ -252,6 +281,9 @@ class HawkesCoarse(BaseEstimator):
         """Replay one-step conditional means with frozen coefficients and supplied history."""
         if not hasattr(self, "kernel_"):
             raise RuntimeError("Call fit before predict")
+        labels = _check_labels(counts, anchors=anchors)
+        if labels is not None and self.node_labels_ is not None and labels != self.node_labels_:
+            raise ValueError("Supply nodes in training order")
         x, a, past, valid = _design(counts, self.history_, anchors)
         if x.shape[1:] != self.baseline_.shape:
             raise ValueError("Node and session dimensions must match training")

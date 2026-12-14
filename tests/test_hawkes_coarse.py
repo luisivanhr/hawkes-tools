@@ -1,3 +1,4 @@
+from importlib.util import find_spec
 import unittest
 
 import numpy as np
@@ -27,6 +28,46 @@ class TestHawkesCoarse(unittest.TestCase):
         self.assertAlmostEqual(expected, pred[41, 1, 1])
         np.testing.assert_allclose(np.nanmean(model.relative_excess(x, anchors=anchors), axis=0),
                                    0, atol=1e-12)
+
+    def test_unobserved_first_lag_cannot_create_an_edge_at_zero_retention(self):
+        x = np.array([1, 0, 1, 2, 0, 0, 3, 0, 2])[:, None]
+        mask = np.arange(len(x)) % 3 == 2
+        fit = HawkesCoarse(2, decay=0).fit(x, mask=mask)
+        self.assertEqual(fit.adjacency_[0, 0], 0.)
+        self.assertTrue(np.isnan(fit.half_life_[0, 0]))
+        np.testing.assert_allclose(fit.predict(x)[2:], 1.)
+
+    def test_shared_refines_the_first_and_last_grid_intervals(self):
+        # Select only the third bin of each triple. The exact optimum
+        # fits every target with a unit intercept and two known lag masses.
+        for first, second in [(10, 1), (50, 49), (10, 0), (10, 10)]:
+            with self.subTest(first=first, second=second):
+                x = np.array([[j, i, 1 + first*i + second*j]
+                              for i in range(3) for j in range(3)]).reshape(-1, 1)
+                mask = np.arange(len(x)) % 3 == 2
+                model = HawkesCoarse(history=2).fit(x, mask=mask)
+                np.testing.assert_allclose(model.retention_, second/first, atol=1e-5)
+                np.testing.assert_allclose(model.predict(x)[mask], x[mask], atol=2e-4)
+
+    @unittest.skipUnless(find_spec("pandas"), "requires pandas")
+    def test_labeled_inputs_preserve_time_and_node_order(self):
+        import pandas as pd
+
+        x = pd.DataFrame(np.arange(30).reshape(15, 2) % 3 + 1, columns=["a", "b"])
+        model = HawkesCoarse(history=2, decay=.5).fit(x)
+        np.testing.assert_allclose(model.predict(x), model.predict(x.to_numpy()))
+        with self.assertRaisesRegex(ValueError, "training order"):
+            model.predict(x.iloc[:, ::-1])
+        with self.assertRaisesRegex(ValueError, "increasing"):
+            model.fit(x.iloc[::-1])
+        with self.assertRaisesRegex(ValueError, "nodes"):
+            session_events(x, x.iloc[:, ::-1])
+        with self.assertRaisesRegex(ValueError, "bins"):
+            session_events(x, x.iloc[::-1])
+        with self.assertRaisesRegex(ValueError, "bins"):
+            model.fit(x, mask=x.iloc[::-1, 0] > 0)
+        with self.assertRaisesRegex(ValueError, "nodes"):
+            model.predict(x, anchors=x.iloc[:, ::-1])
 
     def test_missing_and_closed_sessions_and_excluded_future(self):
         x = np.random.default_rng(7).poisson(.35, (120, 2)).astype(float)
@@ -72,7 +113,7 @@ class TestHawkesCoarse(unittest.TestCase):
 
     def test_validation(self):
         x = np.zeros((50, 1))
-        for data in (x - 1, x + .1, x + np.inf, x[:8], x.ravel()):
+        for data in (x - 1, x + .1, x + np.inf, x + 1j, x[:8], x.ravel()):
             with self.assertRaises(ValueError):
                 HawkesCoarse().fit(data)
         with self.assertRaises(ValueError):

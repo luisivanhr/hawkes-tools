@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 
 import numpy as np
+import pandas as pd
 
 
 def _groups(shared, n, stochastic):
@@ -20,10 +21,14 @@ def _groups(shared, n, stochastic):
         raise ValueError(f"Unknown shared families {unknown}. Options are {sorted(available)}")
     for key, values in spec.items():
         size = n * (n-1) if key == "cross_excitation" else n
-        if isinstance(values, bool):
+        if isinstance(values, (bool, np.bool_)):
             spec[key] = (0,) * size if values else tuple(range(size))
-        elif isinstance(values, str) or len(values) != size:
-            raise ValueError(f"Supply {size} group labels for {key}")
+        else:
+            if (not pd.api.types.is_list_like(values) or isinstance(values, (set, frozenset, Mapping))
+                    or not hasattr(values, "__len__") or len(values) != size):
+                raise ValueError(f"Supply {size} ordered group labels for {key}")
+            if any(not pd.api.types.is_hashable(v) or np.any(pd.isna(v)) for v in values):
+                raise ValueError(f"Use nonmissing, hashable group labels for {key}")
     return spec
 
 
