@@ -75,9 +75,16 @@ The restored gallery notebook is:
 examples\gallery_reproduction.ipynb
 ```
 
-It should execute 20 code cells and produce 26 gallery records. Use an
+Expect 26 gallery records plus standalone examples outside the record list. Use an
 in-memory notebook execution check so the notebook file is not rewritten during
 routine validation.
+
+## GMM checks
+
+Install the dev extra and run `python -m pytest tests/gmm`. The panel
+tests include a disconnected third asset, permutations, mixed lag direction,
+the constant limit and scoring with frozen weights. The original pair
+regressions use fixed numerical fixtures and generated observations.
 
 ## Import Checks
 

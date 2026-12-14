@@ -16,6 +16,9 @@ See [PARITY.md](PARITY.md) for the current API support matrix.
 The implementation uses NumPy/SciPy for numerical work, mandatory Numba JIT
 helpers for hot loops, and Python parallelism for repeated simulations.
 
+Install `pip install -e ".[gmm]"` for [Hawkes jump-diffusion GMM](docs/gmm.md).
+The [three-asset tutorial](examples/jump_gmm.ipynb) compares constant and stochastic volatility.
+
 ## Datasets
 
 `hawkes_tools.datasets` includes standalone loaders and metadata for the
