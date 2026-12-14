@@ -16,7 +16,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+gmm = ["pandas>=2.0", "threadpoolctl>=3.1"]
 dev = [
+  "threadpoolctl>=3.1",
+  "pandas>=2.0",
   "pytest>=8.0",
 ]
 torch = [

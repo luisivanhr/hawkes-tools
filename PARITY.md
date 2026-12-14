@@ -44,6 +44,10 @@ should be fixed directly rather than by changing numerical assertions. The
 general unittest baseline is 277 tests OK with no skips. Equivalence status
 remains 171 pass, 0 xfail, and 0 optional skips.
 
+[Jump-diffusion GMM](docs/gmm.md) adds optional panel estimation and staged
+pair fits. Run `python -m pytest tests/gmm` with the dev extra to exercise
+these extensions independently of event-time equivalence checks.
+
 ## Full Module-Family Ledger
 
 Standalone inventory date: 2026-07-05. This table summarizes the current

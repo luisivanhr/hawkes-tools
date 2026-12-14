@@ -42,6 +42,12 @@ Sum-exponential simulation bounds future intensity by the positive exponential
 components. This supports nonnegative delayed kernels represented by a mixture
 of positive and negative coefficients, whose net value can rise after an event.
 
+## Jump-diffusion estimation
+
+[HawkesGMM and MomentSet](gmm.md) fit synchronized return panels. The
+`hawkes_tools.gmm` extra also provides the original `one_sided` and
+`two_asset` estimators and marked-cluster simulators.
+
 ## Linear Models and GLM Utilities
 
 `hawkes_tools.linear_model` provides linear, logistic, Poisson, and
